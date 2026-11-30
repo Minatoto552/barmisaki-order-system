@@ -2997,17 +2997,32 @@ fieldset {
     padding-top: 12px;
   }
 
+  /* Phones show one whole slide at a time: no half-visible neighbours,
+     a square photo with the text below, and swipe to change. The margin
+     (not padding) makes the clip edge sit inside the page gutter. */
   .hero-stage {
-    height: min(132vw, 600px);
+    --slide: 100%;
+    --edge: 0%;
+    height: auto;
+    margin: 0 var(--pad);
+    overflow: hidden;
+    touch-action: pan-y;
   }
 
-  .hero-stage {
-    --slide: 86%;
+  .hero-track {
+    height: auto;
+    align-items: stretch;
   }
 
   .hero-slide {
+    height: auto;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    opacity: 1;
+  }
+
+  .hero-photo {
+    aspect-ratio: 1 / 1;
   }
 
   .hero-copy {
