@@ -43,6 +43,8 @@ export const Shell = () => {
     [orders, serviceDayStart],
   );
   const title = tabs.find((tab) => tab.to === location.pathname)?.label ?? "注文";
+  // The order screen fills the window height; other screens scroll normally.
+  const screen = location.pathname.split("/")[1] || "order";
 
   useEffect(() => {
     mountedAt.current = Date.now();
@@ -98,7 +100,7 @@ export const Shell = () => {
     ));
 
   return (
-    <div className="app">
+    <div className="app" data-screen={screen}>
       <a className="skip-link" href="#main">
         本文へ移動
       </a>

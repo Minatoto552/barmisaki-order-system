@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { OptionChips } from "../components/OptionChips";
 import { OptionSheet } from "../components/OptionSheet";
-import { ProductTile } from "../components/ProductTile";
+import { ProductTile, type ProductView } from "../components/ProductTile";
 import { Sheet } from "../components/Sheet";
 import { Ticket } from "../components/Ticket";
 import { useCart } from "../lib/cart-context";
@@ -24,7 +24,7 @@ import {
 } from "../types";
 
 type Sort = "default" | "name" | "category" | "popular";
-type View = "compact" | "image";
+type View = ProductView;
 const VIEW_KEY = "barmisaki-product-view";
 
 const shortCategory: Record<ProductCategory, string> = {
@@ -40,7 +40,8 @@ export const OrderPage = () => {
   const [category, setCategory] = useState<ProductCategory | "all">("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("default");
-  const [view, setView] = useState<View>(() => (loadStoredChoice(VIEW_KEY, (value) => value === "image") ? "image" : "compact"));
+  // Photos lead by default; the list view is for finding items quickly.
+  const [view, setView] = useState<View>(() => (loadStoredChoice(VIEW_KEY, (value) => value === "compact") ? "compact" : "image"));
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -166,9 +167,17 @@ export const OrderPage = () => {
   };
 
   return (
-    <div className="page has-ticket-bar">
+    <div className="order-screen">
       <div className="order-layout">
         <section className="catalog" aria-label="商品">
+          <header className="catalog-head">
+          <div className="catalog-title">
+            <h1>
+              <span className="title-en">ORDER</span>
+              <span className="title-ja">ご注文</span>
+            </h1>
+            <span className="catalog-count">{visible.length}品</span>
+          </div>
           <div className="catalog-bar">
             <label className="search">
               <Search />
@@ -188,33 +197,37 @@ export const OrderPage = () => {
               <option value="name">名前順</option>
               <option value="category">カテゴリー順</option>
             </select>
-            <div className="segmented view-toggle" role="group" aria-label="表示方法">
-              <button type="button" aria-pressed={view === "compact"} aria-label="リスト表示" onClick={() => changeView("compact")}>
-                <List />
-              </button>
-              <button type="button" aria-pressed={view === "image"} aria-label="画像表示" onClick={() => changeView("image")}>
+            <div className="view-toggle" role="group" aria-label="表示方法">
+              <button type="button" aria-pressed={view === "image"} onClick={() => changeView("image")}>
                 <LayoutGrid />
+                写真
+              </button>
+              <button type="button" aria-pressed={view === "compact"} onClick={() => changeView("compact")}>
+                <List />
+                リスト
               </button>
             </div>
           </div>
-          <div className="chips" role="group" aria-label="カテゴリー">
+          <div className="category-tabs" role="group" aria-label="カテゴリー">
             {(["all", ...productCategories] as const).map((value) => (
-              <button key={value} type="button" className="chip" aria-pressed={category === value} onClick={() => setCategory(value)}>
+              <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>
                 {value === "all" ? "すべて" : shortCategory[value]}
                 <small>{categoryCounts.get(value) ?? 0}</small>
               </button>
             ))}
           </div>
-          {search && <p className="catalog-meta">全カテゴリーから「{search}」を検索中・{visible.length}件</p>}
+          {search && <p className="catalog-meta">全カテゴリーから「{search}」を検索しています</p>}
+          </header>
+          <div className="catalog-scroll">
           {!ready ? (
             <div className="loading" role="status">
               <i aria-hidden="true" />
               メニューを読み込んでいます
             </div>
           ) : visible.length ? (
-            <div className={`product-grid${view === "image" ? " is-images" : ""}`}>
+            <div className={view === "image" ? "product-grid" : "product-list"}>
               {visible.map((product) => (
-                <ProductTile key={product.id} product={product} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
+                <ProductTile key={product.id} product={product} view={view} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
               ))}
             </div>
           ) : (
@@ -233,6 +246,7 @@ export const OrderPage = () => {
               </button>
             </div>
           )}
+          </div>
         </section>
         <Ticket onConfirm={openReview} />
       </div>
@@ -240,13 +254,10 @@ export const OrderPage = () => {
       <button type="button" className="ticket-bar" onClick={() => setTicketOpen(true)}>
         <ReceiptText />
         <span className="label">
-          伝票を開く
-          <span className="meta">
-            {" "}
-            {cart.table ? `テーブル${cart.table}` : "テーブル未選択"}
-          </span>
+          伝票を見る
+          <span className="meta">{cart.table ? `テーブル${cart.table}` : "テーブル未選択"}</span>
         </span>
-        <b aria-label={`${cart.quantity}点`}>{cart.quantity}</b>
+        <b aria-label={`${cart.quantity}点`}>{cart.quantity}点</b>
       </button>
 
       <p className="sr-only" role="status" aria-live="polite">
