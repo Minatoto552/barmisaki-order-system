@@ -6,5 +6,5 @@ export const categoryEn: Record<ProductCategory, string> = {
   original_cocktail: "ORIGINAL",
   juice: "SOFT DRINK",
   food: "FOOD",
-  halloween: "SEASONAL",
+  halloween: "LIMITED",
 };

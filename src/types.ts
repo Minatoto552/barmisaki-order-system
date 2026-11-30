@@ -147,7 +147,7 @@ export const categoryLabels: Record<ProductCategory, string> = {
   original_cocktail: 'オリジナルカクテル',
   juice: 'ジュース',
   food: 'フード',
-  halloween: 'ハロウィン',
+  halloween: '期間限定',
 };
 
 export const colorLabels: Record<CocktailColor, string> = {

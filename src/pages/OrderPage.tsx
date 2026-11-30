@@ -1,4 +1,4 @@
-import { Check, LayoutGrid, List, ReceiptText, Search, SearchX } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LayoutGrid, List, ReceiptText, Search, SearchX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -30,7 +30,7 @@ import {
 type Sort = "default" | "name" | "category" | "popular";
 type View = ProductView;
 const VIEW_KEY = "barmisaki-product-view";
-const RANKING_SIZE = 4;
+const RANKING_SIZE = 5;
 
 const shortCategory: Record<ProductCategory, string> = {
   ...categoryLabels,
@@ -55,6 +55,8 @@ export const OrderPage = () => {
   const [busy, setBusy] = useState(false);
   const [announce, setAnnounce] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
+  const rankingTrack = useRef<HTMLDivElement>(null);
+  const [rankingEdges, setRankingEdges] = useState({ start: true, end: false });
   const sending = useRef(false);
 
   useEffect(() => {
@@ -143,6 +145,37 @@ export const OrderPage = () => {
     [profile, navigate, addToTicket],
   );
 
+  const updateRankingEdges = useCallback(() => {
+    const track = rankingTrack.current;
+    if (!track) return;
+    setRankingEdges({
+      start: track.scrollLeft <= 2,
+      // Snap stops one gap short of the far edge, so allow that much slack.
+      end: track.scrollLeft + track.clientWidth >= track.scrollWidth - 24,
+    });
+  }, []);
+
+  // Recheck the arrows once the ranking has laid out, and when the window resizes.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(updateRankingEdges);
+    window.addEventListener("resize", updateRankingEdges);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateRankingEdges);
+    };
+  }, [ranking.length, updateRankingEdges]);
+
+  /** Scroll the ranking by one card. */
+  const scrollRanking = (direction: number) => {
+    const track = rankingTrack.current;
+    if (!track) return;
+    const card = track.querySelector<HTMLElement>(".ranking-item");
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    const distance = card ? card.offsetWidth + gap : track.clientWidth * 0.8;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    track.scrollBy({ left: direction * distance, behavior: reduce ? "auto" : "smooth" });
+  };
+
   const changeView = (next: View) => {
     setView(next);
     saveStoredChoice(VIEW_KEY, next);
@@ -198,17 +231,38 @@ export const OrderPage = () => {
               <h2 className="section-title" id="ranking-title">
                 RANKING<span>本日の人気</span>
               </h2>
-              <div className="product-grid ranking-grid">
-                {ranking.map((product, i) => (
-                  <ProductTile
-                    key={product.id}
-                    product={product}
-                    view="image"
-                    rank={i + 1}
-                    inCart={inCart.get(product.id) ?? 0}
-                    onChoose={choose}
-                  />
-                ))}
+              <div className="ranking-rail">
+                <button
+                  type="button"
+                  className="rail-arrow is-prev"
+                  aria-label="前の順位へ"
+                  disabled={rankingEdges.start}
+                  onClick={() => scrollRanking(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <div
+                  ref={rankingTrack}
+                  className="ranking-track"
+                  tabIndex={0}
+                  aria-label="ランキング。横にスクロールできます"
+                  onScroll={updateRankingEdges}
+                >
+                  {ranking.map((product, i) => (
+                    <div key={product.id} className="ranking-item">
+                      <ProductTile product={product} view="image" rank={i + 1} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="rail-arrow is-next"
+                  aria-label="次の順位へ"
+                  disabled={rankingEdges.end}
+                  onClick={() => scrollRanking(1)}
+                >
+                  <ChevronRight />
+                </button>
               </div>
             </section>
           )}

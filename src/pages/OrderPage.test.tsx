@@ -85,7 +85,10 @@ describe("注文画面", () => {
     ];
     open();
     const ranking = screen.getByRole("region", { name: /RANKING/ });
-    const names = within(ranking).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    const names = within(ranking)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label") ?? "")
+      .filter((name) => !name.includes("順位へ"));
     expect(names[0]).toMatch(/^抹茶ラテ/);
     expect(names[1]).toMatch(/^ソーダ/);
   });
