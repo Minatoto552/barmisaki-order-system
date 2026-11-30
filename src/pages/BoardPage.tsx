@@ -60,13 +60,17 @@ export const BoardPage = () => {
       try {
         await Promise.all(group.orders.filter((order) => order.status !== next).map((order) => updateOrder(order.id, next)));
         playInteractionSound();
+        // On phones, follow the work: starting an order shows the cooking list,
+        // and serving one returns to the waiting list for the next order.
+        if (!wide && next === "preparing") setStatus("preparing");
+        if (!wide && next === "completed") setStatus("pending");
       } catch {
         setError("状態を更新できませんでした。接続を確認して、もう一度お試しください。");
       } finally {
         setBusy(null);
       }
     },
-    [updateOrder],
+    [updateOrder, wide],
   );
 
   const onMove = useCallback((group: OrderGroup, next: OrderStatus) => void move(group, next), [move]);

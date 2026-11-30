@@ -77,6 +77,29 @@ describe("注文管理", () => {
     expect(within(card).getByRole("button", { name: "提供完了" })).toBeInTheDocument();
   });
 
+  it("スマホ幅では、調理開始で対応中へ、提供完了で未対応へ一覧が切り替わる", async () => {
+    setWide(false);
+    render(<BoardPage />);
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    expect(tab(/未対応/)).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(within(screen.getByRole("article", { name: /受付 1001/ })).getByRole("button", { name: "調理を開始" }));
+    await waitFor(() => expect(tab(/対応中/)).toHaveAttribute("aria-selected", "true"));
+
+    fireEvent.click(tab(/第二インスタンス/));
+    fireEvent.click(within(screen.getByRole("article", { name: /受付 2001/ })).getByRole("button", { name: "提供完了" }));
+    await waitFor(() => expect(tab(/未対応/)).toHaveAttribute("aria-selected", "true"));
+    expect(state.updateOrder).toHaveBeenCalledWith("b1", "completed");
+  });
+
+  it("PCでは操作しても列の表示は変わらない", async () => {
+    render(<BoardPage />);
+    fireEvent.click(within(screen.getByRole("article", { name: /受付 1001/ })).getByRole("button", { name: "調理を開始" }));
+    await waitFor(() => expect(state.updateOrder).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("region", { name: "未対応" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "対応中" })).toBeInTheDocument();
+  });
+
   it("スマホ幅では状態タブで切り替える", () => {
     setWide(false);
     render(<BoardPage />);
