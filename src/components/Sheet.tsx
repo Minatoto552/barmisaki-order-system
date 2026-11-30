@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -66,7 +67,7 @@ export const Sheet = ({
     };
   }, []);
 
-  return (
+  return createPortal(
     <div
       className={`sheet-layer sheet-${side}`}
       onMouseDown={(event) => {
@@ -90,6 +91,7 @@ export const Sheet = ({
         <div className="sheet-body">{children}</div>
         {footer && <footer className="sheet-footer">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
