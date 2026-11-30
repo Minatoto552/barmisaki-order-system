@@ -5,6 +5,13 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function staff() { return signedIn(); }
     function shortString(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+    // Limited-time items carry a JST date period (YYYY-MM-DD). Regular items have neither field.
+    function validPeriod(data) {
+      return (!('limitedFrom' in data) && !('limitedUntil' in data))
+        || (data.limitedFrom is string && data.limitedFrom.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.limitedUntil is string && data.limitedUntil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.limitedFrom <= data.limitedUntil);
+    }
     function profileExists() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
 
     match /users/{uid} {
@@ -31,18 +38,20 @@ service cloud.firestore {
         && shortString(request.resource.data.name, 60)
         && request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 320000
         && request.resource.data.isAvailable is bool
+        && validPeriod(request.resource.data)
         && (
           (request.resource.data.category == 'original_cocktail'
-            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'recipe', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt'])
+            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'recipe', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt', 'limitedFrom', 'limitedUntil'])
             && shortString(request.resource.data.recipe, 2000))
           || (request.resource.data.category == 'halloween'
-            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'recipe', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt'])
+            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'recipe', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt', 'limitedFrom', 'limitedUntil'])
             && shortString(request.resource.data.recipe, 2000))
           || (request.resource.data.category != 'original_cocktail'
-            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt']))
+            && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'category', 'createdBy', 'creatorName', 'isAvailable', 'createdAt', 'updatedAt', 'limitedFrom', 'limitedUntil']))
         );
       allow update: if signedIn() && (resource.data.createdBy == request.auth.uid || staff())
-        && request.resource.data.createdBy == resource.data.createdBy;
+        && request.resource.data.createdBy == resource.data.createdBy
+        && validPeriod(request.resource.data);
       allow delete: if signedIn() && (resource.data.createdBy == request.auth.uid || staff());
     }
 

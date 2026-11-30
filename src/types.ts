@@ -32,6 +32,9 @@ interface ProductBase {
   isAvailable: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Limited-time period as JST dates (YYYY-MM-DD). Both are set for a limited item. */
+  limitedFrom?: string;
+  limitedUntil?: string;
 }
 
 export interface NormalCocktailProduct extends ProductBase {
@@ -144,7 +147,7 @@ export const categoryLabels: Record<ProductCategory, string> = {
   original_cocktail: 'オリジナルカクテル',
   juice: 'ジュース',
   food: 'フード',
-  halloween: 'ハロウィン',
+  halloween: '期間限定',
 };
 
 export const colorLabels: Record<CocktailColor, string> = {

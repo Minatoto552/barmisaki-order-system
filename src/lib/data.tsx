@@ -37,6 +37,7 @@ import type {
 import { getFirebaseServices, getFirebaseStorageServices, runtimeMode } from './firebase';
 import { sampleProducts } from './sample-data';
 import { formatProductName } from './order-options';
+import { validateLimitedPeriod } from './limited';
 import { productImagePath } from './product-image';
 import { getCurrentServiceDayStart } from './service-day';
 import { validateOrderInstance, validateProduct, validateTableNumber } from './validation';
@@ -46,7 +47,21 @@ interface ProductDraft {
   name: string;
   recipe: string;
   image: File | null;
+  /** JST dates (YYYY-MM-DD); both empty for a regular item. */
+  limitedFrom: string;
+  limitedUntil: string;
 }
+
+const withLimitedPeriod = <T extends object>(value: T, draft: Pick<ProductDraft, 'limitedFrom' | 'limitedUntil'>) =>
+  draft.limitedFrom && draft.limitedUntil
+    ? { ...value, limitedFrom: draft.limitedFrom, limitedUntil: draft.limitedUntil }
+    : value;
+
+const productErrors = (draft: ProductDraft) => {
+  const errors = validateProduct(draft.category, draft.name, draft.image, draft.recipe);
+  const periodError = validateLimitedPeriod(draft.limitedFrom, draft.limitedUntil);
+  return periodError ? [...errors, periodError] : errors;
+};
 
 const withOptionalHalloweenRecipe = <T extends { category: ProductCategory }>(
   value: T,
@@ -414,7 +429,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   const addProduct = useCallback(async (draft: ProductDraft) => {
     throttle();
     const current = await ensureProfile();
-    const errors = validateProduct(draft.category, draft.name, draft.image, draft.recipe);
+    const errors = productErrors(draft);
     if (errors.length) throw new Error(errors.join('\n'));
     const imageUrl = draft.image ? await uploadImage(draft.image, current.id) : '';
     const timestamp = nowIso();
@@ -422,9 +437,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       name: draft.name.trim(), imageUrl, createdBy: current.id, creatorName: current.displayName,
       isAvailable: true, createdAt: timestamp, updatedAt: timestamp,
     };
-    const next: ProductWithoutId = draft.category === 'original_cocktail'
+    const next: ProductWithoutId = withLimitedPeriod(draft.category === 'original_cocktail'
       ? { ...base, category: draft.category, recipe: draft.recipe.trim() }
-      : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe);
+      : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe), draft);
     const { db, firestoreApi } = await getFirebaseServices();
     if (db && firestoreApi) {
       await firestoreApi.addDoc(firestoreApi.collection(db, 'products'), next);
@@ -437,10 +452,11 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const current = requireProfile();
     const existing = products.find((product) => product.id === id);
     assertProductRevision(existing, expectedUpdatedAt);
-    const errors = validateProduct(draft.category, draft.name, draft.image, draft.recipe);
+    const errors = productErrors(draft);
     if (errors.length) throw new Error(errors.join('\n'));
     throttle();
     const imageUrl = draft.image ? await uploadImage(draft.image, current.id) : undefined;
+    const limited = Boolean(draft.limitedFrom && draft.limitedUntil);
     const updatedAt = nowIso();
     const changes = {
       name: draft.name.trim(), category: draft.category, updatedAt,
@@ -458,6 +474,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           recipe: draft.category === 'original_cocktail' || (draft.category === 'halloween' && draft.recipe.trim())
             ? draft.recipe.trim()
             : firestoreApi.deleteField(),
+          limitedFrom: limited ? draft.limitedFrom : firestoreApi.deleteField(),
+          limitedUntil: limited ? draft.limitedUntil : firestoreApi.deleteField(),
         });
       });
     } else {
@@ -467,9 +485,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (product.id !== id) return product;
         const { id: productId, imageUrl: previousImage, createdBy, creatorName, isAvailable, createdAt } = product;
         const base = { id: productId, imageUrl: imageUrl || previousImage, createdBy, creatorName, isAvailable, createdAt, ...changes };
-        return draft.category === 'original_cocktail'
+        return withLimitedPeriod(draft.category === 'original_cocktail'
           ? { ...base, category: draft.category, recipe: draft.recipe.trim() }
-          : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe);
+          : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe), draft);
       }));
     }
   }, [products, requireProfile, uploadImage]);
@@ -478,15 +496,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const current = requireProfile();
     const source = products.find(product => product.id === id);
     assertProductRevision(source, expectedUpdatedAt);
-    const errors = validateProduct(draft.category, draft.name, draft.image, draft.recipe);
+    const errors = productErrors(draft);
     if (errors.length) throw new Error(errors.join('\n'));
     throttle();
     const imageUrl = draft.image ? await uploadImage(draft.image, current.id) : source!.imageUrl;
     const timestamp = nowIso();
     const base = { name: draft.name.trim(), imageUrl, createdBy: current.id, creatorName: current.displayName, isAvailable: true, createdAt: timestamp, updatedAt: timestamp };
-    const next: ProductWithoutId = draft.category === 'original_cocktail'
+    const next: ProductWithoutId = withLimitedPeriod(draft.category === 'original_cocktail'
       ? { ...base, category: draft.category, recipe: draft.recipe.trim() }
-      : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe);
+      : withOptionalHalloweenRecipe({ ...base, category: draft.category }, draft.recipe), draft);
     const { db, firestoreApi } = await getFirebaseServices();
     if (db && firestoreApi) await firestoreApi.addDoc(firestoreApi.collection(db, 'products'), next);
     else writeJson(KEYS.products, [{ id: makeId(), ...next }, ...products]);

@@ -1,35 +1,20 @@
-import { lazy, Suspense } from "react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
-import { AppShell } from "./components/AppShell";
+import { Shell } from "./components/Shell";
 import { CartProvider } from "./lib/cart-context";
 
-const AccountPage = lazy(() =>
-  import("./pages/AccountPage").then(({ AccountPage: Page }) => ({
-    default: Page,
-  })),
-);
-const EditProductsPage = lazy(() =>
-  import("./pages/EditProductsPage").then(({ EditProductsPage: Page }) => ({
-    default: Page,
-  })),
-);
-const MenuPage = lazy(() =>
-  import("./pages/MenuPage").then(({ MenuPage: Page }) => ({ default: Page })),
-);
-const OrdersPage = lazy(() =>
-  import("./pages/OrdersPage").then(({ OrdersPage: Page }) => ({
-    default: Page,
-  })),
-);
+const OrderPage = lazy(() => import("./pages/OrderPage").then(({ OrderPage: Page }) => ({ default: Page })));
+const BoardPage = lazy(() => import("./pages/BoardPage").then(({ BoardPage: Page }) => ({ default: Page })));
+const ProductsPage = lazy(() => import("./pages/ProductsPage").then(({ ProductsPage: Page }) => ({ default: Page })));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then(({ ProfilePage: Page }) => ({ default: Page })));
 
 const deferred = (page: ReactNode) => (
   <Suspense
     fallback={
-      <div className="loading-state" role="status" aria-live="polite">
-        <span className="loading-state__spinner" aria-hidden="true" />
-        <span>画面を準備しています</span>
+      <div className="loading" role="status">
+        <i aria-hidden="true" />
+        画面を準備しています
       </div>
     }
   >
@@ -40,18 +25,15 @@ const deferred = (page: ReactNode) => (
 const App = () => (
   <CartProvider>
     <Routes>
-      <Route element={<AppShell />}>
+      <Route element={<Shell />}>
         <Route index element={<Navigate to="/order" replace />} />
-        <Route path="order" element={deferred(<MenuPage />)} />
+        <Route path="order" element={deferred(<OrderPage />)} />
         <Route path="menu" element={<Navigate to="/order" replace />} />
-        <Route path="orders" element={deferred(<OrdersPage />)} />
-        <Route
-          path="add"
-          element={<Navigate to="/products?create=1" replace />}
-        />
-        <Route path="products" element={deferred(<EditProductsPage />)} />
-        <Route path="account" element={deferred(<AccountPage />)} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="orders" element={deferred(<BoardPage />)} />
+        <Route path="products" element={deferred(<ProductsPage />)} />
+        <Route path="add" element={<Navigate to="/products?create=1" replace />} />
+        <Route path="account" element={deferred(<ProfilePage />)} />
+        <Route path="*" element={<Navigate to="/order" replace />} />
       </Route>
     </Routes>
   </CartProvider>
