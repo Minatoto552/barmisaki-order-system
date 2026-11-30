@@ -76,11 +76,11 @@ describe("注文画面", () => {
     expect(screen.queryByRole("region", { name: "期間限定メニュー" })).not.toBeInTheDocument();
   });
 
-  it("今日よく注文された商品を順位付きで表示する", () => {
+  it("これまでの注文数が多い順に、順位付きで表示する", () => {
     const now = new Date().toISOString();
     state.orders = [
-      { productId: "matcha", createdAt: now },
-      { productId: "matcha", createdAt: now },
+      { productId: "matcha", createdAt: "2026-01-10T12:00:00Z" },
+      { productId: "matcha", createdAt: "2026-02-14T12:00:00Z" },
       { productId: "soda", createdAt: now },
     ];
     open();

@@ -3104,3 +3104,60 @@ fieldset {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Orders board: phone status switch ---------- */
+
+.status-switch {
+  position: sticky;
+  top: var(--header);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 calc(var(--pad) * -1) 14px;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.status-switch button {
+  min-height: 64px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  letter-spacing: 0.06em;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.status-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.status-switch-count {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.status-switch button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.status-switch button[aria-selected="true"] .status-mark.pending {
+  border-color: #fff;
+}
+
+.status-switch button[aria-selected="true"] .status-mark.preparing,
+.status-switch button[aria-selected="true"] .status-mark.completed {
+  background: #fff;
+}

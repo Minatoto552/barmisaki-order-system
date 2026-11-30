@@ -98,18 +98,28 @@ export const BoardPage = () => {
             </button>
           )}
         </div>
-        {!wide && (
-          <div className="segmented status-tabs" role="tablist" aria-label="状態">
-            {orderStatuses.map((value) => (
-              <button key={value} type="button" role="tab" aria-selected={status === value} onClick={() => setStatus(value)}>
+      </div>
+      {/* Phones show one status at a time; these buttons stay at the top while the list scrolls. */}
+      {!wide && (
+        <div className="status-switch" role="tablist" aria-label="作成状況">
+          {orderStatuses.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              className={value}
+              aria-selected={status === value}
+              onClick={() => setStatus(value)}
+            >
+              <span className="status-switch-label">
                 <span className={`status-mark ${value}`} aria-hidden="true" />
                 {orderStatusLabels[value]}
-                <span className="seg-count">{byStatus[value].length}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+              </span>
+              <b className="status-switch-count">{byStatus[value].length}</b>
+            </button>
+          ))}
+        </div>
+      )}
       {error && (
         <p className="form-errors board-error" role="alert">
           {error}

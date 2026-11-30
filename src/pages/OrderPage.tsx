@@ -13,6 +13,7 @@ import { categoryEn } from "../lib/category-labels";
 import { useData } from "../lib/data";
 import { limitedState } from "../lib/limited";
 import { filterMenuProducts } from "../lib/menu-search";
+import { useOrderCounts } from "../lib/order-counts";
 import { formatProductName, isTemperatureProduct } from "../lib/order-options";
 import { builtInNormalCocktail } from "../lib/sample-data";
 import { loadStoredChoice, saveStoredChoice } from "../lib/stored-choice";
@@ -79,21 +80,16 @@ export const OrderPage = () => {
     return menu.filter((item) => item.isAvailable && limitedState(item) === "active");
   }, [menu, serviceDayStart]);
 
-  const todayCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    orders
-      .filter((order) => Date.parse(order.createdAt) >= serviceDayStart)
-      .forEach((order) => counts.set(order.productId, (counts.get(order.productId) ?? 0) + 1));
-    return counts;
-  }, [orders, serviceDayStart]);
+  // Popularity counts every order placed so far, not just today's.
+  const orderCounts = useOrderCounts(menu, orders, ready);
 
   const ranking = useMemo(
     () =>
       menu
-        .filter((item) => item.isAvailable && (todayCounts.get(item.id) ?? 0) > 0)
-        .sort((a, b) => (todayCounts.get(b.id) ?? 0) - (todayCounts.get(a.id) ?? 0))
+        .filter((item) => item.isAvailable && (orderCounts.get(item.id) ?? 0) > 0)
+        .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
         .slice(0, RANKING_SIZE),
-    [menu, todayCounts],
+    [menu, orderCounts],
   );
 
   const categoryCounts = useMemo(() => {
@@ -112,10 +108,10 @@ export const OrderPage = () => {
         (a, b) => productCategories.indexOf(a.category) - productCategories.indexOf(b.category) || a.name.localeCompare(b.name, "ja"),
       );
     }
-    if (sort === "popular") sorted = [...items].sort((a, b) => (todayCounts.get(b.id) ?? 0) - (todayCounts.get(a.id) ?? 0));
+    if (sort === "popular") sorted = [...items].sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0));
     // Sold-out items stay visible for reference but sink below what can be ordered.
     return [...sorted.filter((item) => item.isAvailable), ...sorted.filter((item) => !item.isAvailable)];
-  }, [menu, category, search, sort, todayCounts]);
+  }, [menu, category, search, sort, orderCounts]);
 
   const inCart = useMemo(() => {
     const counts = new Map<string, number>();
