@@ -46,7 +46,11 @@ export const OrderPage = () => {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("default");
   // Photos lead by default; the list view is for finding items quickly.
-  const [view, setView] = useState<View>(() => (loadStoredChoice(VIEW_KEY, (value) => value === "compact") ? "compact" : "image"));
+  const [view, setView] = useState<View>(() => {
+    const saved = loadStoredChoice(VIEW_KEY, (value) => value === "compact" || value === "image");
+    if (saved === "compact" || saved === "image") return saved;
+    return window.matchMedia?.("(max-width: 860px)").matches ? "compact" : "image";
+  });
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -72,7 +76,7 @@ export const OrderPage = () => {
   }, []);
 
   const menu = useMemo(
-    () => (products.some((item) => item.category === "normal_cocktail" && item.isAvailable) ? products : [builtInNormalCocktail, ...products]),
+    () => (products.some((item) => item.category === "normal_cocktail") ? products : [builtInNormalCocktail, ...products]),
     [products],
   );
 

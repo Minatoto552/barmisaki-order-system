@@ -25,6 +25,7 @@ export const ProductEditor = ({ mode, product, onClose, onSaved }: ProductEditor
   const [name, setName] = useState(mode === "duplicate" && product ? `${product.name}（コピー）` : product?.name ?? "");
   const [recipe, setRecipe] = useState(product && "recipe" in product ? product.recipe ?? "" : "");
   const [image, setImage] = useState<File | null>(null);
+  const [stopped, setStopped] = useState(mode === "edit" && product?.isAvailable === false);
   const [limited, setLimited] = useState(Boolean(product?.limitedFrom && product?.limitedUntil));
   const [limitedFrom, setLimitedFrom] = useState(product?.limitedFrom ?? "");
   const [limitedUntil, setLimitedUntil] = useState(product?.limitedUntil ?? "");
@@ -52,6 +53,7 @@ export const ProductEditor = ({ mode, product, onClose, onSaved }: ProductEditor
       name,
       recipe: usesRecipe ? recipe : "",
       image,
+      isAvailable: !stopped,
       limitedFrom: limited ? limitedFrom : "",
       limitedUntil: limited ? limitedUntil : "",
     };
@@ -108,6 +110,12 @@ export const ProductEditor = ({ mode, product, onClose, onSaved }: ProductEditor
               レシピ {category === "original_cocktail" && <span className="required">必須</span>}
             </span>
             <textarea value={recipe} maxLength={2000} onChange={(event) => setRecipe(event.target.value)} placeholder="材料・分量・作り方" />
+          </label>
+        )}
+        {mode === "edit" && (
+          <label className="check">
+            <input type="checkbox" checked={stopped} onChange={(event) => setStopped(event.target.checked)} />
+            販売停止
           </label>
         )}
         <fieldset className="limited-field">

@@ -156,7 +156,7 @@ export const ProductsPage = () => {
               <span role="cell" className="admin-name">
                 <strong>{product.name}</strong>
                 <LimitedTag product={product} />
-                {!product.isAvailable && <small>提供停止中</small>}
+                {!product.isAvailable && <small>販売停止中</small>}
               </span>
               <span role="cell" className="category-pill">
                 {categoryLabels[product.category]}

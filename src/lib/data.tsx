@@ -43,6 +43,7 @@ import { getCurrentServiceDayStart } from './service-day';
 import { validateOrderInstance, validateProduct, validateTableNumber } from './validation';
 
 interface ProductDraft {
+  isAvailable?: boolean;
   category: ProductCategory;
   name: string;
   recipe: string;
@@ -460,6 +461,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     const updatedAt = nowIso();
     const changes = {
       name: draft.name.trim(), category: draft.category, updatedAt,
+      ...(typeof draft.isAvailable === 'boolean' ? { isAvailable: draft.isAvailable } : {}),
       ...(imageUrl ? { imageUrl } : {}),
     };
     const { db, firestoreApi } = await getFirebaseServices();
@@ -532,6 +534,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     if (!validateOrderInstance(instance)) throw new Error('インスタンスを選択してください。');
     const tableError = validateTableNumber(tableNumber);
     if (tableError) throw new Error(tableError);
+    const stopped = items.find(({ product }) => products.find((item) => item.id === product.id)?.isAvailable === false);
+    if (stopped) throw new Error(`「${stopped.product.name}」は販売停止中です。伝票から外してください。`);
     throttle();
     const current = requireProfile();
     const timestamp = nowIso();
@@ -563,7 +567,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       writeJson(KEYS.orders, [...nextOrders.map((next) => ({ id: makeId(), ...next } as Order)), ...orders]);
     }
     return receiptNumber;
-  }, [orders, requireProfile]);
+  }, [orders, products, requireProfile]);
 
   const sendEmergency = useCallback(async (kind: EmergencyKind, message: string) => {
     throttle();
