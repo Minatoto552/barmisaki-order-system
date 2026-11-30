@@ -1,0 +1,341 @@
+import { Check, LayoutGrid, List, ReceiptText, Search, SearchX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import { OptionChips } from "../components/OptionChips";
+import { OptionSheet } from "../components/OptionSheet";
+import { ProductTile } from "../components/ProductTile";
+import { Sheet } from "../components/Sheet";
+import { Ticket } from "../components/Ticket";
+import { useCart } from "../lib/cart-context";
+import { useData } from "../lib/data";
+import { filterMenuProducts } from "../lib/menu-search";
+import { formatProductName, isTemperatureProduct } from "../lib/order-options";
+import { builtInNormalCocktail } from "../lib/sample-data";
+import { loadStoredChoice, saveStoredChoice } from "../lib/stored-choice";
+import { validateTableNumber } from "../lib/validation";
+import {
+  categoryLabels,
+  orderInstanceLabels,
+  productCategories,
+  type OrderOptions,
+  type Product,
+  type ProductCategory,
+} from "../types";
+
+type Sort = "default" | "name" | "category" | "popular";
+type View = "compact" | "image";
+const VIEW_KEY = "barmisaki-product-view";
+
+const shortCategory: Record<ProductCategory, string> = {
+  ...categoryLabels,
+  normal_cocktail: "ノーマル",
+  original_cocktail: "オリジナル",
+};
+
+export const OrderPage = () => {
+  const { profile, products, orders, placeCart, ready } = useData();
+  const cart = useCart();
+  const navigate = useNavigate();
+  const [category, setCategory] = useState<ProductCategory | "all">("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<Sort>("default");
+  const [view, setView] = useState<View>(() => (loadStoredChoice(VIEW_KEY, (value) => value === "image") ? "image" : "compact"));
+  const [choosing, setChoosing] = useState<Product | null>(null);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [receipt, setReceipt] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [announce, setAnnounce] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const sending = useRef(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const menu = useMemo(
+    () => (products.some((item) => item.category === "normal_cocktail" && item.isAvailable) ? products : [builtInNormalCocktail, ...products]),
+    [products],
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<ProductCategory | "all", number>();
+    const available = menu.filter((item) => item.isAvailable);
+    counts.set("all", available.length);
+    available.forEach((item) => counts.set(item.category, (counts.get(item.category) ?? 0) + 1));
+    return counts;
+  }, [menu]);
+
+  const visible = useMemo(() => {
+    const items = filterMenuProducts(menu, category, search);
+    if (sort === "name") return [...items].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    if (sort === "category") {
+      return [...items].sort(
+        (a, b) => productCategories.indexOf(a.category) - productCategories.indexOf(b.category) || a.name.localeCompare(b.name, "ja"),
+      );
+    }
+    if (sort === "popular") {
+      const counts = new Map<string, number>();
+      orders.forEach((order) => counts.set(order.productId, (counts.get(order.productId) ?? 0) + 1));
+      return [...items].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+    }
+    return items;
+  }, [menu, category, search, sort, orders]);
+
+  const inCart = useMemo(() => {
+    const counts = new Map<string, number>();
+    cart.items.forEach((item) => counts.set(item.product.id, (counts.get(item.product.id) ?? 0) + item.quantity));
+    return counts;
+  }, [cart.items]);
+
+  const addToTicket = useCallback(
+    (product: Product, options: OrderOptions = {}, quantity = 1) => {
+      cart.add(product, options, quantity);
+      setAnnounce(`${formatProductName(product.name, options)}を${quantity}点追加しました`);
+    },
+    [cart],
+  );
+
+  const choose = useCallback(
+    (product: Product) => {
+      if (!profile) {
+        navigate("/account", { state: { notice: "注文する前に、アカウントで名前を登録してください。" } });
+        return;
+      }
+      if (isTemperatureProduct(product.name) || product.category === "normal_cocktail") {
+        setChoosing(product);
+        return;
+      }
+      addToTicket(product);
+    },
+    [profile, navigate, addToTicket],
+  );
+
+  const changeView = (next: View) => {
+    setView(next);
+    saveStoredChoice(VIEW_KEY, next);
+  };
+
+  const openReview = () => {
+    setErrors([]);
+    setReceipt("");
+    setTicketOpen(false);
+    setReviewing(true);
+  };
+
+  const send = async () => {
+    if (sending.current) return;
+    const problems = [
+      !cart.instance && "インスタンスを選んでください。",
+      validateTableNumber(cart.table),
+      !cart.quantity && "商品を追加してください。",
+    ].filter((value): value is string => Boolean(value));
+    if (problems.length || !cart.instance) {
+      setErrors(problems);
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setErrors([]);
+    try {
+      const number = await placeCart(cart.items, cart.instance, cart.table);
+      setReceipt(number);
+      cart.clear();
+    } catch (reason) {
+      setErrors([reason instanceof Error ? reason.message : "送信できませんでした。もう一度お試しください。"]);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+
+  const closeReview = () => {
+    setReviewing(false);
+    setReceipt("");
+    setErrors([]);
+  };
+
+  return (
+    <div className="page has-ticket-bar">
+      <div className="order-layout">
+        <section className="catalog" aria-label="商品">
+          <div className="catalog-bar">
+            <label className="search">
+              <Search />
+              <input
+                ref={searchInput}
+                className="input"
+                type="search"
+                aria-label="商品を検索"
+                placeholder="商品を検索"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+            <select className="input" aria-label="並び順" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+              <option value="default">登録順</option>
+              <option value="popular">よく出る順</option>
+              <option value="name">名前順</option>
+              <option value="category">カテゴリー順</option>
+            </select>
+            <div className="segmented view-toggle" role="group" aria-label="表示方法">
+              <button type="button" aria-pressed={view === "compact"} aria-label="リスト表示" onClick={() => changeView("compact")}>
+                <List />
+              </button>
+              <button type="button" aria-pressed={view === "image"} aria-label="画像表示" onClick={() => changeView("image")}>
+                <LayoutGrid />
+              </button>
+            </div>
+          </div>
+          <div className="chips" role="group" aria-label="カテゴリー">
+            {(["all", ...productCategories] as const).map((value) => (
+              <button key={value} type="button" className="chip" aria-pressed={category === value} onClick={() => setCategory(value)}>
+                {value === "all" ? "すべて" : shortCategory[value]}
+                <small>{categoryCounts.get(value) ?? 0}</small>
+              </button>
+            ))}
+          </div>
+          {search && <p className="catalog-meta">全カテゴリーから「{search}」を検索中・{visible.length}件</p>}
+          {!ready ? (
+            <div className="loading" role="status">
+              <i aria-hidden="true" />
+              メニューを読み込んでいます
+            </div>
+          ) : visible.length ? (
+            <div className={`product-grid${view === "image" ? " is-images" : ""}`}>
+              {visible.map((product) => (
+                <ProductTile key={product.id} product={product} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
+              ))}
+            </div>
+          ) : (
+            <div className="empty">
+              <SearchX />
+              <strong>該当する商品がありません</strong>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setSearch("");
+                  setCategory("all");
+                }}
+              >
+                条件をクリア
+              </button>
+            </div>
+          )}
+        </section>
+        <Ticket onConfirm={openReview} />
+      </div>
+
+      <button type="button" className="ticket-bar" onClick={() => setTicketOpen(true)}>
+        <ReceiptText />
+        <span className="label">
+          伝票を開く
+          <span className="meta">
+            {" "}
+            {cart.table ? `テーブル${cart.table}` : "テーブル未選択"}
+          </span>
+        </span>
+        <b aria-label={`${cart.quantity}点`}>{cart.quantity}</b>
+      </button>
+
+      <p className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </p>
+
+      {ticketOpen && (
+        <Sheet title="伝票" onClose={() => setTicketOpen(false)}>
+          <Ticket onConfirm={openReview} />
+        </Sheet>
+      )}
+
+      {choosing && (
+        <OptionSheet
+          product={choosing}
+          onClose={() => setChoosing(null)}
+          onAdd={(options, quantity) => {
+            addToTicket(choosing, options, quantity);
+            setChoosing(null);
+          }}
+        />
+      )}
+
+      {reviewing && (
+        <Sheet
+          title={receipt ? "注文を受け付けました" : "注文内容の確認"}
+          onClose={closeReview}
+          footer={
+            receipt ? (
+              <button type="button" className="btn btn-primary btn-lg" onClick={closeReview}>
+                続けて注文する
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn" onClick={closeReview}>
+                  戻る
+                </button>
+                <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={() => void send()}>
+                  {busy ? "送信中…" : "この内容で注文する"}
+                </button>
+              </>
+            )
+          }
+        >
+          {receipt ? (
+            <div className="success" role="status">
+              <span className="success-mark">
+                <Check />
+              </span>
+              <span className="muted">受付番号</span>
+              <strong className="success-number">#{receipt}</strong>
+              <span className="muted">注文管理に届きました。</span>
+            </div>
+          ) : (
+            <>
+              <div className="review-summary">
+                <div>
+                  <span>インスタンス</span>
+                  <b>{cart.instance ? orderInstanceLabels[cart.instance] : "未選択"}</b>
+                </div>
+                <div>
+                  <span>テーブル</span>
+                  <b>{cart.table || "未選択"}</b>
+                </div>
+                <div>
+                  <span>合計</span>
+                  <b>{cart.quantity}点</b>
+                </div>
+              </div>
+              <ul className="review-list">
+                {cart.items.map((item) => (
+                  <li key={item.id} className="review-row">
+                    <strong>{formatProductName(item.product.name, item.options)}</strong>
+                    <b>×{item.quantity}</b>
+                    {item.product.category === "normal_cocktail" && <OptionChips options={item.options} />}
+                  </li>
+                ))}
+              </ul>
+              {errors.length > 0 && (
+                <div className="form-errors" role="alert">
+                  {errors.map((error) => (
+                    <span key={error}>{error}</span>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </Sheet>
+      )}
+    </div>
+  );
+};
