@@ -18,7 +18,12 @@ export const Ticket = ({ onConfirm }: { onConfirm: () => void }) => {
   return (
     <section className="ticket" aria-label="伝票">
       <header className="ticket-head">
-        <h2>伝票</h2>
+        <h2>
+          <span className="slip-en" aria-hidden="true">
+            ORDER SLIP
+          </span>
+          伝票
+        </h2>
         <span className="ticket-total" aria-label={`合計 ${quantity}点`}>
           <b>{quantity}</b>点
         </span>

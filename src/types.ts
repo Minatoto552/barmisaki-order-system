@@ -32,6 +32,9 @@ interface ProductBase {
   isAvailable: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Limited-time period as JST dates (YYYY-MM-DD). Both are set for a limited item. */
+  limitedFrom?: string;
+  limitedUntil?: string;
 }
 
 export interface NormalCocktailProduct extends ProductBase {

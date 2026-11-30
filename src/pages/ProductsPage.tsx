@@ -5,11 +5,24 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ProductEditor, type EditorMode } from "../components/ProductEditor";
 import { Sheet } from "../components/Sheet";
 import { useData } from "../lib/data";
+import { formatPeriod, limitedState } from "../lib/limited";
 import { categoryLabels, productCategories, type Product, type ProductCategory } from "../types";
 
 const dateOf = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" });
+};
+
+const limitedLabel = { upcoming: "掲載前", active: "掲載中", ended: "掲載終了" } as const;
+
+const LimitedTag = ({ product }: { product: Product }) => {
+  const state = limitedState(product);
+  if (state === "none" || !product.limitedFrom || !product.limitedUntil) return null;
+  return (
+    <span className={`limited-tag is-${state}`}>
+      期間限定 {formatPeriod(product.limitedFrom, product.limitedUntil)}・{limitedLabel[state]}
+    </span>
+  );
 };
 
 const Thumb = ({ product }: { product: Product }) => {
@@ -142,6 +155,7 @@ export const ProductsPage = () => {
               </span>
               <span role="cell" className="admin-name">
                 <strong>{product.name}</strong>
+                <LimitedTag product={product} />
                 {!product.isAvailable && <small>提供停止中</small>}
               </span>
               <span role="cell" className="category-pill">

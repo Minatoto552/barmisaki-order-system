@@ -3,22 +3,26 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CartProvider } from "../lib/cart-context";
+import { serviceDate } from "../lib/limited";
 import { OrderPage } from "./OrderPage";
 
 const state = vi.hoisted(() => ({
   placeCart: vi.fn(),
   profile: { id: "u", displayName: "テスト" } as { id: string; displayName: string } | null,
+  orders: [] as Array<{ productId: string; createdAt: string }>,
+  extraProducts: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("../lib/data", () => ({
   useData: () => ({
     ...state,
     ready: true,
-    orders: [],
+    serviceDayStart: 0,
     products: [
       { id: "soda", name: "ソーダ", category: "juice", imageUrl: "", isAvailable: true },
       { id: "matcha", name: "抹茶ラテ", category: "juice", imageUrl: "", isAvailable: true },
       { id: "sand", name: "サンド", category: "food", imageUrl: "", isAvailable: false },
+      ...state.extraProducts,
     ],
   }),
 }));
@@ -41,14 +45,49 @@ beforeEach(() => {
   localStorage.clear();
   state.placeCart.mockReset();
   state.profile = { id: "u", displayName: "テスト" };
+  state.orders = [];
+  state.extraProducts = [];
 });
 afterEach(cleanup);
 
 describe("注文画面", () => {
-  it("提供停止中の商品は表示しない", () => {
+  it("提供停止中の商品は SOLD OUT として表示し、選べない", () => {
     open();
-    expect(screen.getByRole("button", { name: "ソーダを追加" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /サンド/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ソーダを追加" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "サンド（提供停止中）" })).toBeDisabled();
+  });
+
+  it("掲載期間中の期間限定メニューだけを最初のスライドに載せる", () => {
+    const today = serviceDate();
+    state.extraProducts = [
+      { id: "winter", name: "冬の限定カクテル", category: "original_cocktail", recipe: "r", imageUrl: "", isAvailable: true, limitedFrom: today, limitedUntil: today },
+      { id: "summer", name: "夏の限定ソーダ", category: "juice", imageUrl: "", isAvailable: true, limitedFrom: "2000-07-01", limitedUntil: "2000-08-31" },
+    ];
+    open();
+    const hero = screen.getByRole("region", { name: "期間限定メニュー" });
+    expect(within(hero).getByRole("heading", { name: "冬の限定カクテル" })).toBeInTheDocument();
+    expect(within(hero).queryByText("夏の限定ソーダ")).not.toBeInTheDocument();
+    fireEvent.click(within(hero).getByRole("button", { name: "ご注文はこちら" }));
+    expect(within(ticket()).getByText("冬の限定カクテル")).toBeInTheDocument();
+  });
+
+  it("掲載中の期間限定メニューがなければスライドを出さない", () => {
+    open();
+    expect(screen.queryByRole("region", { name: "期間限定メニュー" })).not.toBeInTheDocument();
+  });
+
+  it("今日よく注文された商品を順位付きで表示する", () => {
+    const now = new Date().toISOString();
+    state.orders = [
+      { productId: "matcha", createdAt: now },
+      { productId: "matcha", createdAt: now },
+      { productId: "soda", createdAt: now },
+    ];
+    open();
+    const ranking = screen.getByRole("region", { name: /RANKING/ });
+    const names = within(ranking).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(names[0]).toMatch(/^抹茶ラテ/);
+    expect(names[1]).toMatch(/^ソーダ/);
   });
 
   it("商品を伝票に入れ、インスタンスとテーブルを選んで注文できる", async () => {

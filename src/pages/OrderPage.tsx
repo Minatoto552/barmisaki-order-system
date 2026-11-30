@@ -2,13 +2,16 @@ import { Check, LayoutGrid, List, ReceiptText, Search, SearchX } from "lucide-re
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { HeroSlider } from "../components/HeroSlider";
 import { OptionChips } from "../components/OptionChips";
 import { OptionSheet } from "../components/OptionSheet";
 import { ProductTile, type ProductView } from "../components/ProductTile";
 import { Sheet } from "../components/Sheet";
 import { Ticket } from "../components/Ticket";
 import { useCart } from "../lib/cart-context";
+import { categoryEn } from "../lib/category-labels";
 import { useData } from "../lib/data";
+import { limitedState } from "../lib/limited";
 import { filterMenuProducts } from "../lib/menu-search";
 import { formatProductName, isTemperatureProduct } from "../lib/order-options";
 import { builtInNormalCocktail } from "../lib/sample-data";
@@ -26,6 +29,7 @@ import {
 type Sort = "default" | "name" | "category" | "popular";
 type View = ProductView;
 const VIEW_KEY = "barmisaki-product-view";
+const RANKING_SIZE = 4;
 
 const shortCategory: Record<ProductCategory, string> = {
   ...categoryLabels,
@@ -34,7 +38,7 @@ const shortCategory: Record<ProductCategory, string> = {
 };
 
 export const OrderPage = () => {
-  const { profile, products, orders, placeCart, ready } = useData();
+  const { profile, products, orders, placeCart, ready, serviceDayStart } = useData();
   const cart = useCart();
   const navigate = useNavigate();
   const [category, setCategory] = useState<ProductCategory | "all">("all");
@@ -69,29 +73,49 @@ export const OrderPage = () => {
     [products],
   );
 
+  // Limited items in their period lead the page. serviceDayStart changes at 05:00, which re-checks the dates.
+  const featured = useMemo(() => {
+    void serviceDayStart;
+    return menu.filter((item) => item.isAvailable && limitedState(item) === "active");
+  }, [menu, serviceDayStart]);
+
+  const todayCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    orders
+      .filter((order) => Date.parse(order.createdAt) >= serviceDayStart)
+      .forEach((order) => counts.set(order.productId, (counts.get(order.productId) ?? 0) + 1));
+    return counts;
+  }, [orders, serviceDayStart]);
+
+  const ranking = useMemo(
+    () =>
+      menu
+        .filter((item) => item.isAvailable && (todayCounts.get(item.id) ?? 0) > 0)
+        .sort((a, b) => (todayCounts.get(b.id) ?? 0) - (todayCounts.get(a.id) ?? 0))
+        .slice(0, RANKING_SIZE),
+    [menu, todayCounts],
+  );
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<ProductCategory | "all", number>();
-    const available = menu.filter((item) => item.isAvailable);
-    counts.set("all", available.length);
-    available.forEach((item) => counts.set(item.category, (counts.get(item.category) ?? 0) + 1));
+    counts.set("all", menu.length);
+    menu.forEach((item) => counts.set(item.category, (counts.get(item.category) ?? 0) + 1));
     return counts;
   }, [menu]);
 
   const visible = useMemo(() => {
-    const items = filterMenuProducts(menu, category, search);
-    if (sort === "name") return [...items].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    const items = filterMenuProducts(menu, category, search, { includeUnavailable: true });
+    let sorted = items;
+    if (sort === "name") sorted = [...items].sort((a, b) => a.name.localeCompare(b.name, "ja"));
     if (sort === "category") {
-      return [...items].sort(
+      sorted = [...items].sort(
         (a, b) => productCategories.indexOf(a.category) - productCategories.indexOf(b.category) || a.name.localeCompare(b.name, "ja"),
       );
     }
-    if (sort === "popular") {
-      const counts = new Map<string, number>();
-      orders.forEach((order) => counts.set(order.productId, (counts.get(order.productId) ?? 0) + 1));
-      return [...items].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-    }
-    return items;
-  }, [menu, category, search, sort, orders]);
+    if (sort === "popular") sorted = [...items].sort((a, b) => (todayCounts.get(b.id) ?? 0) - (todayCounts.get(a.id) ?? 0));
+    // Sold-out items stay visible for reference but sink below what can be ordered.
+    return [...sorted.filter((item) => item.isAvailable), ...sorted.filter((item) => !item.isAvailable)];
+  }, [menu, category, search, sort, todayCounts]);
 
   const inCart = useMemo(() => {
     const counts = new Map<string, number>();
@@ -109,6 +133,7 @@ export const OrderPage = () => {
 
   const choose = useCallback(
     (product: Product) => {
+      if (!product.isAvailable) return;
       if (!profile) {
         navigate("/account", { state: { notice: "注文する前に、アカウントで名前を登録してください。" } });
         return;
@@ -169,85 +194,112 @@ export const OrderPage = () => {
   return (
     <div className="order-screen">
       <div className="order-layout">
-        <section className="catalog" aria-label="商品">
-          <header className="catalog-head">
-          <div className="catalog-title">
-            <h1>
-              <span className="title-en">ORDER</span>
-              <span className="title-ja">ご注文</span>
-            </h1>
-            <span className="catalog-count">{visible.length}品</span>
-          </div>
-          <div className="catalog-bar">
-            <label className="search">
-              <Search />
-              <input
-                ref={searchInput}
-                className="input"
-                type="search"
-                aria-label="商品を検索"
-                placeholder="商品を検索"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            <select className="input" aria-label="並び順" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
-              <option value="default">登録順</option>
-              <option value="popular">よく出る順</option>
-              <option value="name">名前順</option>
-              <option value="category">カテゴリー順</option>
-            </select>
-            <div className="view-toggle" role="group" aria-label="表示方法">
-              <button type="button" aria-pressed={view === "image"} onClick={() => changeView("image")}>
-                <LayoutGrid />
-                写真
-              </button>
-              <button type="button" aria-pressed={view === "compact"} onClick={() => changeView("compact")}>
-                <List />
-                リスト
-              </button>
-            </div>
-          </div>
-          <div className="category-tabs" role="group" aria-label="カテゴリー">
-            {(["all", ...productCategories] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>
-                {value === "all" ? "すべて" : shortCategory[value]}
-                <small>{categoryCounts.get(value) ?? 0}</small>
-              </button>
-            ))}
-          </div>
-          {search && <p className="catalog-meta">全カテゴリーから「{search}」を検索しています</p>}
-          </header>
-          <div className="catalog-scroll">
-          {!ready ? (
-            <div className="loading" role="status">
-              <i aria-hidden="true" />
-              メニューを読み込んでいます
-            </div>
-          ) : visible.length ? (
-            <div className={view === "image" ? "product-grid" : "product-list"}>
-              {visible.map((product) => (
-                <ProductTile key={product.id} product={product} view={view} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
-              ))}
-            </div>
-          ) : (
-            <div className="empty">
-              <SearchX />
-              <strong>該当する商品がありません</strong>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setSearch("");
-                  setCategory("all");
-                }}
-              >
-                条件をクリア
-              </button>
-            </div>
+        <div className="catalog">
+          {ready && <HeroSlider items={featured} onChoose={choose} />}
+
+          {ready && ranking.length > 0 && (
+            <section className="section section-ranking" aria-labelledby="ranking-title">
+              <h2 className="section-title" id="ranking-title">
+                RANKING<span>本日の人気</span>
+              </h2>
+              <div className="product-grid ranking-grid">
+                {ranking.map((product, i) => (
+                  <ProductTile
+                    key={product.id}
+                    product={product}
+                    view="image"
+                    rank={i + 1}
+                    inCart={inCart.get(product.id) ?? 0}
+                    onChoose={choose}
+                  />
+                ))}
+              </div>
+            </section>
           )}
-          </div>
-        </section>
+
+          <section className="section section-menu" aria-labelledby="menu-title">
+            <h2 className="section-title" id="menu-title">
+              MENU<span>メニュー</span>
+            </h2>
+            <div className="menu-toolbar">
+              <div className="category-tabs" role="group" aria-label="カテゴリー">
+                {(["all", ...productCategories] as const).map((value) => (
+                  <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>
+                    <span className="tab-en" aria-hidden="true">
+                      {value === "all" ? "ALL" : categoryEn[value]}
+                    </span>
+                    <span className="tab-ja">
+                      {value === "all" ? "すべて" : shortCategory[value]}
+                      <small>{categoryCounts.get(value) ?? 0}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="menu-tools">
+                <label className="search">
+                  <Search />
+                  <input
+                    ref={searchInput}
+                    className="input"
+                    type="search"
+                    aria-label="商品を検索"
+                    placeholder="商品を検索"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </label>
+                <select className="input" aria-label="並び順" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+                  <option value="default">登録順</option>
+                  <option value="popular">よく出る順</option>
+                  <option value="name">名前順</option>
+                  <option value="category">カテゴリー順</option>
+                </select>
+                <div className="view-toggle" role="group" aria-label="表示方法">
+                  <button type="button" aria-pressed={view === "image"} onClick={() => changeView("image")}>
+                    <LayoutGrid />
+                    写真
+                  </button>
+                  <button type="button" aria-pressed={view === "compact"} onClick={() => changeView("compact")}>
+                    <List />
+                    リスト
+                  </button>
+                </div>
+                <span className="menu-count">
+                  {search ? `「${search}」` : ""}
+                  {visible.length}品
+                </span>
+              </div>
+            </div>
+
+            {!ready ? (
+              <div className="loading" role="status">
+                <i aria-hidden="true" />
+                メニューを読み込んでいます
+              </div>
+            ) : visible.length ? (
+              <div className={view === "image" ? "product-grid" : "product-list"}>
+                {visible.map((product) => (
+                  <ProductTile key={product.id} product={product} view={view} inCart={inCart.get(product.id) ?? 0} onChoose={choose} />
+                ))}
+              </div>
+            ) : (
+              <div className="empty">
+                <SearchX />
+                <strong>該当する商品がありません</strong>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch("");
+                    setCategory("all");
+                  }}
+                >
+                  条件をクリア
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
         <Ticket onConfirm={openReview} />
       </div>
 

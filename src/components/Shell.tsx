@@ -10,22 +10,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useData } from "../lib/data";
+import { limitedState } from "../lib/limited";
 import { installNotificationSoundUnlock, playAnnouncementSound } from "../lib/notification-sounds";
 import { loadStoredChoice, saveStoredChoice } from "../lib/stored-choice";
 import { EmergencyBanner, EmergencyButton } from "./Emergency";
+import { Logo } from "./Logo";
 import { NoticeCenter } from "./NoticeCenter";
 
 const SOUND_KEY = "barmisaki-sound";
 
 const tabs = [
-  { to: "/order", label: "注文", icon: Martini },
-  { to: "/orders", label: "注文管理", icon: ClipboardList },
-  { to: "/products", label: "商品管理", icon: BookOpen },
-  { to: "/account", label: "アカウント", icon: CircleUserRound },
+  { to: "/order", label: "注文", en: "ORDER", icon: Martini },
+  { to: "/orders", label: "注文管理", en: "ORDERS", icon: ClipboardList },
+  { to: "/products", label: "商品管理", en: "MENU", icon: BookOpen },
+  { to: "/account", label: "アカウント", en: "ACCOUNT", icon: CircleUserRound },
 ] as const;
 
 export const Shell = () => {
-  const { ready, error, runtimeMode, orders, isStaff, serviceDayStart } = useData();
+  const { ready, error, runtimeMode, orders, isStaff, serviceDayStart, announcements, products } = useData();
   const location = useLocation();
   const [sound, setSound] = useState(() => loadStoredChoice(SOUND_KEY, (value) => value === "on" || value === "off") === "on");
   const [orderToast, setOrderToast] = useState("");
@@ -43,6 +45,14 @@ export const Shell = () => {
     [orders, serviceDayStart],
   );
   const title = tabs.find((tab) => tab.to === location.pathname)?.label ?? "注文";
+  // The pink strip carries today's latest notice, or says when a limited menu is on.
+  const strip = useMemo(() => {
+    const latest = announcements
+      .filter((item) => item.kind === "notice" && Date.parse(item.createdAt) >= serviceDayStart)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (latest) return latest.message;
+    return products.some((item) => item.isAvailable && limitedState(item) === "active") ? "期間限定メニューを提供しています" : "";
+  }, [announcements, products, serviceDayStart]);
   // The order screen fills the window height; other screens scroll normally.
   const screen = location.pathname.split("/")[1] || "order";
 
@@ -86,11 +96,20 @@ export const Shell = () => {
   const connection = error ? "is-error" : !ready ? "is-waiting" : "";
   const connectionLabel = error ? "接続エラー" : !ready ? "接続中" : runtimeMode === "sample" ? "DEMO" : "LIVE";
 
-  const links = () =>
-    tabs.map(({ to, label, icon: Icon }) => (
-      <NavLink key={to} to={to}>
-        <Icon />
-        <span>{label}</span>
+  const links = (variant: "top" | "bar") =>
+    tabs.map(({ to, label, en, icon: Icon }) => (
+      <NavLink key={to} to={to} aria-label={label}>
+        {variant === "top" ? (
+          <span className="nav-text" aria-hidden="true">
+            <span className="nav-en">{en}</span>
+            <span className="nav-ja">{label}</span>
+          </span>
+        ) : (
+          <>
+            <Icon />
+            <span aria-hidden="true">{label}</span>
+          </>
+        )}
         {to === "/orders" && pending > 0 && (
           <b className="nav-count" aria-label={`未完了 ${pending}件`}>
             {pending}
@@ -104,16 +123,14 @@ export const Shell = () => {
       <a className="skip-link" href="#main">
         本文へ移動
       </a>
+      {strip && <p className="announce-strip">{strip}</p>}
       <header className="app-header">
         <NavLink to="/order" className="brand" aria-label="Bar Misaki 注文へ">
-          <span className="brand-mark" aria-hidden="true">
-            BM
-          </span>
-          <span className="brand-name">Bar Misaki</span>
+          <Logo />
         </NavLink>
         <b className="header-title">{title}</b>
         <nav className="top-nav" aria-label="メインメニュー">
-          {links()}
+          {links("top")}
         </nav>
         <div className="header-tools">
           <span className={`conn ${connection}`} role="status">
@@ -144,7 +161,7 @@ export const Shell = () => {
         <Outlet />
       </main>
       <nav className="tab-bar" aria-label="メインメニュー（下部）">
-        {links()}
+        {links("bar")}
       </nav>
       {orderToast && (
         <div className="toast-zone">
