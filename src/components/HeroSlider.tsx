@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState, type CSSProperties, type TransitionEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type TransitionEvent } from "react";
 
 import { categoryEn } from "../lib/category-labels";
 import { formatPeriod } from "../lib/limited";
@@ -7,6 +7,8 @@ import { useMediaQuery } from "../lib/use-media-query";
 import { categoryLabels, type Product } from "../types";
 
 const INTERVAL_MS = 5000;
+/** Horizontal distance a swipe must travel before it changes the slide. */
+const SWIPE_PX = 40;
 
 const HeroPhoto = ({ product }: { product: Product }) => {
   const [broken, setBroken] = useState(false);
@@ -38,6 +40,7 @@ export const HeroSlider = ({ items, onChoose }: HeroSliderProps) => {
   const [position, setPosition] = useState(loop ? 1 : 0);
   const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const playing = loop && !paused && !reduceMotion;
   const safe = loop ? Math.min(Math.max(position, 0), count + 1) : 0;
   const current = loop ? (((safe - 1) % count) + count) % count : 0;
@@ -73,6 +76,21 @@ export const HeroSlider = ({ items, onChoose }: HeroSliderProps) => {
     return () => window.cancelAnimationFrame(frame);
   }, [animate]);
 
+  // Touch swipe: vertical drags keep scrolling the page (touch-action: pan-y in CSS).
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse") return;
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+  };
+
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  };
+
   const onTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
     if (safe === 0) {
@@ -98,7 +116,13 @@ export const HeroSlider = ({ items, onChoose }: HeroSliderProps) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
       }}
     >
-      <div className="hero-stage" aria-live={playing ? "off" : "polite"}>
+      <div
+        className="hero-stage"
+        aria-live={playing ? "off" : "polite"}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => (swipeStart.current = null)}
+      >
         <div
           className={`hero-track${animate ? "" : " is-jumping"}`}
           // The slide width and edge gap come from CSS (--slide, --edge) so phones can use wider slides.

@@ -1002,7 +1002,13 @@ fieldset {
   background: var(--photo-bg);
 }
 
+.hero-photo {
+  position: relative;
+}
+
 .hero-photo img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -1338,6 +1344,8 @@ fieldset {
 }
 
 .product-photo img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -3004,22 +3012,47 @@ fieldset {
     padding-top: 12px;
   }
 
-  .hero-stage {
-    height: min(132vw, 600px);
+  /* Phones show one whole slide at a time, edge to edge: no half-visible
+     neighbours, a full-width square photo with the text below, and swipe
+     to change. */
+  .hero {
+    padding-top: 0;
   }
 
   .hero-stage {
-    --slide: 86%;
+    --slide: 100%;
+    --edge: 0%;
+    height: auto;
+    margin: 0;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+
+  .hero-track {
+    height: auto;
+    align-items: stretch;
   }
 
   .hero-slide {
+    height: auto;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    opacity: 1;
+  }
+
+  .hero-photo {
+    aspect-ratio: 1 / 1;
+  }
+
+  /* On a phone the photo should fill the screen width rather than sit small inside it. */
+  .hero-photo img {
+    object-fit: cover;
+    object-position: center 40%;
   }
 
   .hero-copy {
     gap: 8px;
-    padding: 18px;
+    padding: 20px var(--pad) 22px;
   }
 
   .hero-eyebrow {
@@ -3249,15 +3282,31 @@ fieldset {
 
 @media (max-width: 860px) {
   .ranking-track {
-    grid-auto-columns: 62%;
+    grid-auto-columns: 80%;
     gap: 12px;
   }
 
+  .ranking-rail {
+    padding-top: 52px;
+  }
+
+  .rail-arrow {
+    top: 0;
+    width: 40px;
+    height: 40px;
+    transform: none;
+  }
+
   .rail-arrow.is-prev {
-    left: 8px;
+    left: auto;
+    right: 48px;
   }
 
   .rail-arrow.is-next {
-    right: 8px;
+    right: 0;
+  }
+
+  .rail-arrow:disabled {
+    opacity: 0.35;
   }
 }
