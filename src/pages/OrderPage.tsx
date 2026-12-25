@@ -233,7 +233,7 @@ export const OrderPage = () => {
           {ready && ranking.length > 0 && (
             <section className="section section-ranking" aria-labelledby="ranking-title">
               <h2 className="section-title" id="ranking-title">
-                RANKING<span>本日の人気</span>
+                RANKING<span>人気ランキング</span>
               </h2>
               <div className="ranking-rail">
                 <button
